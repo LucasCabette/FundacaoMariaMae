@@ -1,6 +1,28 @@
 // URL da API REST no Spring Boot
-const API_BASE = window.location.protocol !== "file:" && window.location.pathname.startsWith("/interface/")
-    ? `${window.location.origin}/api` : "http://localhost:8081/api";
+function resolverApiBase() {
+    if (window.location.protocol !== "file:") {
+        if (window.location.pathname.startsWith("/interface/")) {
+            return `${window.location.origin}/api`;
+        }
+        return `${window.location.origin}/api`;
+    }
+    return "http://localhost:8081/api";
+}
+
+const API_BASE = resolverApiBase();
+
+// =========================
+// PROTEÇÃO DE SESSÃO / LOGIN
+// =========================
+(function exigirAutenticacao() {
+    const paginaAtual = (window.location.pathname.split("/").pop() || "index.html").toLowerCase();
+    const token = sessionStorage.getItem("tokenFmm");
+    if (paginaAtual !== "index.html" && !token) {
+        window.location.replace("index.html");
+    }
+})();
+
+
 const API_URL = `${API_BASE}/assistidos`;
 
 let assistidoEmEdicao = null;
@@ -10,12 +32,12 @@ let consultaAtual = 0;
 // DADOS FICTÍCIOS (FALLBACK)
 // =========================
 const assistidosFicticios = [
-    { 
-        id: 1, 
-        codigoAssistido: "2600000001", 
-        nome: "Ana Beatriz Silva", 
-        cpf: "123.456.789-01", 
-        dataNascimento: "1990-05-15", 
+    {
+        id: 1,
+        codigoAssistido: "2600000001",
+        nome: "Ana Beatriz Silva",
+        cpf: "123.456.789-01",
+        dataNascimento: "1990-05-15",
         nomeMae: "Maria Silva",
         nomePai: "João Silva",
         cidadeNascimento: "Juiz de Fora",
@@ -23,12 +45,12 @@ const assistidosFicticios = [
         rg: "MG12345678",
         status: "ATIVO"
     },
-    { 
-        id: 2, 
-        codigoAssistido: "2600000002", 
-        nome: "Carlos Eduardo Lima", 
-        cpf: "987.654.321-00", 
-        dataNascimento: "1985-08-20", 
+    {
+        id: 2,
+        codigoAssistido: "2600000002",
+        nome: "Carlos Eduardo Lima",
+        cpf: "987.654.321-00",
+        dataNascimento: "1985-08-20",
         nomeMae: "Joana Lima",
         nomePai: "Pedro Lima",
         cidadeNascimento: "Juiz de Fora",
@@ -36,12 +58,12 @@ const assistidosFicticios = [
         rg: "MG87654321",
         status: "ATIVO"
     },
-    { 
-        id: 3, 
-        codigoAssistido: "2600000003", 
-        nome: "Juliana Martins Alves", 
-        cpf: "111.222.333-44", 
-        dataNascimento: "1998-11-03", 
+    {
+        id: 3,
+        codigoAssistido: "2600000003",
+        nome: "Juliana Martins Alves",
+        cpf: "111.222.333-44",
+        dataNascimento: "1998-11-03",
         nomeMae: "Teresa Alves",
         nomePai: "Antônio Alves",
         cidadeNascimento: "Juiz de Fora",
@@ -49,12 +71,12 @@ const assistidosFicticios = [
         rg: "MG11223344",
         status: "ATIVO"
     },
-    { 
-        id: 4, 
-        codigoAssistido: "2600000004", 
-        nome: "Julio Souza Santos", 
-        cpf: "555.666.777-88", 
-        dataNascimento: "1975-02-28", 
+    {
+        id: 4,
+        codigoAssistido: "2600000004",
+        nome: "Julio Souza Santos",
+        cpf: "555.666.777-88",
+        dataNascimento: "1975-02-28",
         nomeMae: "Francisca Santos",
         nomePai: "José Santos",
         cidadeNascimento: "Juiz de Fora",
@@ -62,12 +84,12 @@ const assistidosFicticios = [
         rg: "MG55667788",
         status: "ATIVO"
     },
-    { 
-        id: 5, 
-        codigoAssistido: "2600000005", 
-        nome: "Fernanda Oliveira Costa", 
-        cpf: "999.888.777-66", 
-        dataNascimento: "2001-07-12", 
+    {
+        id: 5,
+        codigoAssistido: "2600000005",
+        nome: "Fernanda Oliveira Costa",
+        cpf: "999.888.777-66",
+        dataNascimento: "2001-07-12",
         nomeMae: "Carla Costa",
         nomePai: "Roberto Costa",
         cidadeNascimento: "Juiz de Fora",
@@ -80,8 +102,14 @@ const assistidosFicticios = [
 // =========================
 // FUNÇÃO AUXILIAR DA API
 // =========================
-async function consultarApi(url, opcoes) {
-    const response = await fetch(url, opcoes);
+async function consultarApi(url, opcoes = {}) {
+    const token = sessionStorage.getItem("tokenFmm");
+    const headers = { ...(opcoes.headers || {}) };
+    if (token && !headers.Authorization) {
+        headers.Authorization = `Bearer ${token}`;
+    }
+
+    const response = await fetch(url, { ...opcoes, headers });
     if (!response.ok) {
         let mensagem = `A operação não foi concluída (HTTP ${response.status}).`;
         try {
@@ -96,16 +124,58 @@ async function consultarApi(url, opcoes) {
 // =========================
 // NAVEGAÇÃO ENTRE TELAS
 // =========================
-document.getElementById("loginForm")?.addEventListener("submit", function(event) {
+document.getElementById("loginForm")?.addEventListener("submit", async function(event) {
     event.preventDefault();
-    window.location.href = "menu.html";
+    const campoUsuario = document.getElementById("usuario")?.value.trim() || "";
+    const senha = document.getElementById("senha")?.value || "";
+    const botaoSubmit = event.target.querySelector("button[type='submit']");
+
+    if (!campoUsuario || !senha) {
+        alert("Informe o e-mail e a senha para entrar.");
+        return;
+    }
+
+    if (botaoSubmit) botaoSubmit.disabled = true;
+    try {
+        const resp = await fetch(`${API_BASE}/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: campoUsuario, senha })
+        });
+
+        let dados = {};
+        try {
+            dados = await resp.json();
+        } catch (_) {}
+
+        if (!resp.ok || !dados.token) {
+            const msg = dados.detail || dados.message || "E-mail ou senha inválidos.";
+            alert(msg);
+            return;
+        }
+
+        sessionStorage.setItem("tokenFmm", dados.token);
+        sessionStorage.setItem("usuarioFmm", JSON.stringify({
+            nome: dados.nome,
+            email: dados.email,
+            perfil: dados.perfil
+        }));
+        window.location.href = "menu.html";
+    } catch (_) {
+        alert("Não foi possível conectar ao servidor de autenticação.");
+    } finally {
+        if (botaoSubmit) botaoSubmit.disabled = false;
+    }
 });
 
 function consultarCadastros() { window.location.href = "pessoas.html"; }
 function novoCadastro() { window.location.href = "novo-cadastro.html"; }
 function voltarMenu() { window.location.href = "menu.html"; }
 function inserirManualmente() { window.location.href = "formulario-assistido.html"; }
-function sair() { window.location.href = "index.html"; }
+function sair() {
+    sessionStorage.removeItem("tokenFmm");
+    window.location.href = "index.html";
+}
 
 function escanearDocumento() {
     const dadosEscaneados = {
@@ -128,7 +198,7 @@ function escanearDocumento() {
 // =========================
 async function carregarAssistidos(filtroNome = "", filtroCpf = "", filtroId = "", filtroNascimento = "", filtroMae = "") {
     const consulta = ++consultaAtual;
-    
+
     const nome = filtroNome.trim().toLowerCase();
     const cpf = filtroCpf.replace(/\D/g, "");
     const codigo = filtroId.trim();
@@ -308,7 +378,6 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Salvar todas as alterações do modal de edição
     const formEditar = document.getElementById("formEditarAssistido");
     formEditar?.addEventListener("submit", async function(e) {
         e.preventDefault();
@@ -346,7 +415,6 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             resultadoEdicao = await response.json();
         } catch (error) {
-            // Atualiza na memória local fictícia para testes offline
             const idx = assistidosFicticios.findIndex(a => a.id === Number(id));
             if (idx === -1) {
                 alert(`Não foi possível salvar a edição: ${error.message}`);
