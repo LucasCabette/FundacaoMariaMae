@@ -127,7 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("preparacao-fechar").disabled = true;
         mensagemPreparacao("Preparando a foto. Aguarde...");
         try {
-            const response = await fetch(`${API_BASE}/sincronizacao/assistidos/${preparacaoAssistidoId}/preparar`, { method: "POST", body: dados });
+            const response = await fetch(`${API_BASE}/sincronizacao/assistidos/${preparacaoAssistidoId}/preparar`, { method: "POST", headers: { "Authorization": "Bearer " + (sessionStorage.getItem("tokenFmm") || "") }, body: dados });
             let resultado;
             try { resultado = await response.json(); } catch (_) { resultado = {}; }
             if (!response.ok) {

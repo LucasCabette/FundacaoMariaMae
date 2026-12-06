@@ -10,6 +10,19 @@ function resolverApiBase() {
 }
 
 const API_BASE = resolverApiBase();
+
+// =========================
+// PROTEÇÃO DE SESSÃO / LOGIN
+// =========================
+(function exigirAutenticacao() {
+    const paginaAtual = (window.location.pathname.split("/").pop() || "index.html").toLowerCase();
+    const token = sessionStorage.getItem("tokenFmm");
+    if (paginaAtual !== "index.html" && !token) {
+        window.location.replace("index.html");
+    }
+})();
+
+
 const API_URL = `${API_BASE}/assistidos`;
 
 let assistidoEmEdicao = null;
@@ -115,24 +128,44 @@ document.getElementById("loginForm")?.addEventListener("submit", async function(
     event.preventDefault();
     const campoUsuario = document.getElementById("usuario")?.value.trim() || "";
     const senha = document.getElementById("senha")?.value || "";
+    const botaoSubmit = event.target.querySelector("button[type='submit']");
 
-    if (campoUsuario.includes("@") && senha) {
-        try {
-            const resp = await fetch(`${API_BASE}/auth/login`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email: campoUsuario, senha })
-            });
-            if (resp.ok) {
-                const dados = await resp.json();
-                if (dados.token) {
-                    sessionStorage.setItem("tokenFmm", dados.token);
-                }
-            }
-        } catch (_) {}
+    if (!campoUsuario || !senha) {
+        alert("Informe o e-mail e a senha para entrar.");
+        return;
     }
 
-    window.location.href = "menu.html";
+    if (botaoSubmit) botaoSubmit.disabled = true;
+    try {
+        const resp = await fetch(`${API_BASE}/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: campoUsuario, senha })
+        });
+
+        let dados = {};
+        try {
+            dados = await resp.json();
+        } catch (_) {}
+
+        if (!resp.ok || !dados.token) {
+            const msg = dados.detail || dados.message || "E-mail ou senha inválidos.";
+            alert(msg);
+            return;
+        }
+
+        sessionStorage.setItem("tokenFmm", dados.token);
+        sessionStorage.setItem("usuarioFmm", JSON.stringify({
+            nome: dados.nome,
+            email: dados.email,
+            perfil: dados.perfil
+        }));
+        window.location.href = "menu.html";
+    } catch (_) {
+        alert("Não foi possível conectar ao servidor de autenticação.");
+    } finally {
+        if (botaoSubmit) botaoSubmit.disabled = false;
+    }
 });
 
 function consultarCadastros() { window.location.href = "pessoas.html"; }

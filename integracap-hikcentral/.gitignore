@@ -1,1 +1,6 @@
 target/
+.env
+target/
+*.jar
+data/*.sqlite-wal
+data/*.sqlite-shm

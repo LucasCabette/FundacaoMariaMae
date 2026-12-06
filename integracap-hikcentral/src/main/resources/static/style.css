@@ -469,6 +469,10 @@ body {
 }
 
 @media (max-width: 500px) {
+    html, body {
+        overflow-x: hidden;
+        max-width: 100%;
+    }
     .topo {
         padding: 0 15px;
     }
@@ -481,5 +485,15 @@ body {
     }
     .menu-container, .page-container {
         padding: 30px 15px;
+    }
+
+    .modal-content {
+        width: 92%;
+        max-width: 92%;
+        padding: 20px 16px;
+    }
+    button, .btn, input, select {
+        min-height: 42px;
+        box-sizing: border-box;
     }
 }
