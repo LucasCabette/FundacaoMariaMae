@@ -22,8 +22,39 @@
 
     <main class="page-container">
         <div class="titulo-pagina">
-            <button class="btn-voltar" onclick="window.location.href='novo-cadastro.html'" title="Voltar">←</button>
-            <h1>Cadastrar Novo Assistido (Manual)</h1>
+            <button class="btn-voltar" onclick="pararCameraOcr(); window.location.href='novo-cadastro.html'" title="Voltar">←</button>
+            <h1>Cadastrar Novo Assistido</h1>
+        </div>
+
+        <div class="card-painel" style="max-width: 700px; margin: 0 auto 20px auto; display: none;" id="painel-ocr-documento">
+            <h2 style="margin-top: 0; font-size: 1.15rem;">Leitura Automática de Documento (Câmera ou Arquivo)</h2>
+            <p style="margin-top: 4px; color: var(--cor-texto-suave); font-size: 0.92rem;">
+                Ligue a câmera para capturar o documento ou escolha uma imagem para preencher os campos abaixo e conferir antes de avançar.
+            </p>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0;">
+                <button type="button" id="btn-abrir-camera-ocr" class="botao-principal" style="width: auto;" onclick="abrirCameraOcr()">
+                    📷 Ligar Câmera
+                </button>
+                <button type="button" id="btn-capturar-ocr" class="botao-principal" style="width: auto; display: none;" onclick="capturarEEnviarCameraOcr()">
+                    🔍 Capturar e Ler Documento
+                </button>
+                <button type="button" id="btn-fechar-camera-ocr" class="botao-principal" style="width: auto; display: none; background-color: var(--cor-texto-suave);" onclick="pararCameraOcr()">
+                    Fechar Câmera
+                </button>
+                <label class="botao-principal" style="width: auto; cursor: pointer; margin: 0;">
+                    📁 Escolher Imagem
+                    <input type="file" id="arquivo-documento-ocr" accept="image/*" style="display: none;" onchange="lerArquivoDocumentoOcr(event)">
+                </label>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+                <video id="video-ocr" autoplay playsinline style="display: none; max-width: 320px; border-radius: 6px; border: 1px solid var(--cor-borda);"></video>
+                <canvas id="canvas-ocr" style="display: none;"></canvas>
+                <img id="preview-ocr" alt="Prévia do documento" style="display: none; max-width: 240px; max-height: 160px; object-fit: contain; border-radius: 6px; border: 1px solid var(--cor-borda);">
+            </div>
+
+            <p id="status-ocr" style="margin: 10px 0 0 0; font-size: 0.9rem; font-weight: 500;"></p>
         </div>
 
         <div class="card-painel" style="max-width: 700px; margin: 0 auto;">
@@ -79,7 +110,7 @@
 
                 <div style="display: flex; gap: 15px; margin-top: 25px;">
                     <button type="submit" class="botao-principal">Avançar para Foto e Confirmação</button>
-                    <button type="button" class="botao-principal" onclick="window.location.href='novo-cadastro.html'" style="background-color: var(--cor-texto-suave);">Cancelar</button>
+                    <button type="button" class="botao-principal" onclick="pararCameraOcr(); window.location.href='novo-cadastro.html'" style="background-color: var(--cor-texto-suave);">Cancelar</button>
                 </div>
             </form>
         </div>
@@ -87,8 +118,237 @@
 
     <script src="script.js"></script>
     <script>
+        let streamOcr = null;
+
+        function setStatusOcr(texto, erro = false) {
+            const el = document.getElementById("status-ocr");
+            if (!el) return;
+            el.textContent = texto || "";
+            el.style.color = erro ? "#b91c1c" : "#1f2937";
+        }
+
+        function pararCameraOcr() {
+            if (streamOcr) {
+                streamOcr.getTracks().forEach(track => track.stop());
+                streamOcr = null;
+            }
+            const video = document.getElementById("video-ocr");
+            const btnCapturar = document.getElementById("btn-capturar-ocr");
+            const btnFechar = document.getElementById("btn-fechar-camera-ocr");
+            if (video) {
+                video.srcObject = null;
+                video.style.display = "none";
+            }
+            if (btnCapturar) btnCapturar.style.display = "none";
+            if (btnFechar) btnFechar.style.display = "none";
+        }
+
+        async function abrirCameraOcr() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                setStatusOcr("Câmera indisponível neste navegador. Use 'Escolher Imagem'.", true);
+                return;
+            }
+            try {
+                pararCameraOcr();
+                streamOcr = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: "environment" } }
+                });
+                const video = document.getElementById("video-ocr");
+                video.srcObject = streamOcr;
+                video.style.display = "block";
+                document.getElementById("btn-capturar-ocr").style.display = "inline-flex";
+                document.getElementById("btn-fechar-camera-ocr").style.display = "inline-flex";
+                setStatusOcr("Posicione o documento com boa iluminação e clique em 'Capturar e Ler Documento'.");
+            } catch (err) {
+                setStatusOcr("Não foi possível acessar a câmera. Você pode usar 'Escolher Imagem'.", true);
+            }
+        }
+
+        function canvasParaBlobComprimido(canvas, maxBytes = 950 * 1024) {
+            return new Promise((resolve, reject) => {
+                let qualidade = 0.85;
+                const tentar = () => {
+                    canvas.toBlob((blob) => {
+                        if (!blob) {
+                            reject(new Error("Falha ao gerar imagem do documento."));
+                            return;
+                        }
+                        if (blob.size <= maxBytes || qualidade <= 0.4) {
+                            resolve(blob);
+                        } else {
+                            qualidade = Math.max(0.4, qualidade - 0.15);
+                            tentar();
+                        }
+                    }, "image/jpeg", qualidade);
+                };
+                tentar();
+            });
+        }
+
+        async function capturarEEnviarCameraOcr() {
+            const video = document.getElementById("video-ocr");
+            const canvas = document.getElementById("canvas-ocr");
+            const preview = document.getElementById("preview-ocr");
+
+            if (!video || !video.videoWidth) {
+                setStatusOcr("Aguarde a câmera iniciar antes de capturar.", true);
+                return;
+            }
+
+            const maxLargura = 1280;
+            const escala = Math.min(1, maxLargura / video.videoWidth);
+            canvas.width = Math.round(video.videoWidth * escala);
+            canvas.height = Math.round(video.videoHeight * escala);
+
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const blob = await canvasParaBlobComprimido(canvas);
+            preview.src = URL.createObjectURL(blob);
+            preview.style.display = "block";
+            pararCameraOcr();
+
+            await enviarImagemParaOcr(new File([blob], "documento.jpg", { type: "image/jpeg" }));
+        }
+
+        async function comprimirArquivoSeNecessario(arquivo) {
+            const limite = 950 * 1024;
+            if (arquivo.size <= limite && arquivo.type.startsWith("image/")) {
+                return arquivo;
+            }
+            const img = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const image = new Image();
+                    image.onload = () => resolve(image);
+                    image.onerror = reject;
+                    image.src = reader.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(arquivo);
+            });
+
+            const canvas = document.getElementById("canvas-ocr");
+            const maxLargura = 1280;
+            const escala = Math.min(1, maxLargura / (img.width || 1280));
+            canvas.width = Math.round((img.width || 1280) * escala);
+            canvas.height = Math.round((img.height || 720) * escala);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            const blob = await canvasParaBlobComprimido(canvas, limite);
+            return new File([blob], "documento.jpg", { type: "image/jpeg" });
+        }
+
+        async function lerArquivoDocumentoOcr(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const preview = document.getElementById("preview-ocr");
+            preview.src = URL.createObjectURL(file);
+            preview.style.display = "block";
+
+            const arquivoPronto = await comprimirArquivoSeNecessario(file);
+            await enviarImagemParaOcr(arquivoPronto);
+            event.target.value = "";
+        }
+
+        function normalizarDataParaInputDate(valor) {
+            if (!valor) return null;
+            const limpo = String(valor).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(limpo)) return limpo;
+            const matchBr = limpo.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+            if (matchBr) {
+                return `${matchBr[3]}-${matchBr[2]}-${matchBr[1]}`;
+            }
+            return null;
+        }
+
+        function preencherCamposSePresente(idInput, valor) {
+            if (!valor) return;
+            const el = document.getElementById(idInput);
+            if (el) {
+                el.value = valor;
+            }
+        }
+
+        async function enviarImagemParaOcr(arquivo) {
+            const token = sessionStorage.getItem("tokenFmm") || localStorage.getItem("tokenFmm");
+            if (!token) {
+                setStatusOcr("Sessão não autenticada. Faça login para usar a leitura OCR.", true);
+                return;
+            }
+
+            setStatusOcr("Lendo documento com OCR.space... Aguarde.");
+
+            try {
+                const formData = new FormData();
+                formData.append("arquivo", arquivo);
+
+                const baseUrl = window.location.protocol === "file:" ? "http://localhost:8081" : "";
+                const resp = await fetch(`${baseUrl}/api/documentos/ler-identidade`, {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${token}`
+                    },
+                    body: formData
+                });
+
+                if (!resp.ok) {
+                    setStatusOcr(`Falha na requisição ao servidor (HTTP ${resp.status}).`, true);
+                    return;
+                }
+
+                const dados = await resp.json();
+                if (!dados.sucesso) {
+                    setStatusOcr(dados.mensagem || "Não foi possível ler os dados do documento.", true);
+                    return;
+                }
+
+                preencherCamposSePresente("cad-nome", dados.nome);
+                preencherCamposSePresente("cad-mae", dados.nomeMae);
+                if (dados.cpf) {
+                    const cpfDigitos = String(dados.cpf).replace(/\D/g, "").slice(0, 11);
+                    preencherCamposSePresente("cad-cpf", cpfDigitos);
+                }
+                preencherCamposSePresente("cad-rg", dados.rg);
+                const dataIso = normalizarDataParaInputDate(dados.dataNascimento);
+                if (dataIso) {
+                    preencherCamposSePresente("cad-nascimento", dataIso);
+                }
+
+                setStatusOcr(dados.mensagem || "Dados preenchidos. Revise os campos antes de avançar.");
+            } catch (err) {
+                setStatusOcr(`Erro ao enviar documento para leitura: ${err.message}`, true);
+            }
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+            const params = new URLSearchParams(window.location.search);
+            const modoUrl = params.get("modo");
+            const modoSalvo = sessionStorage.getItem("modoCadastro");
+            const veioPorOcr =
+                modoUrl === "camera" ||
+                modoUrl === "ocr" ||
+                modoSalvo === "camera" ||
+                sessionStorage.getItem("modoOcrDocumento") === "true";
+
+            sessionStorage.removeItem("modoOcrDocumento");
+            sessionStorage.removeItem("modoCadastro");
+
+            const painel = document.getElementById("painel-ocr-documento");
+            if (veioPorOcr && painel) {
+                painel.style.display = "block";
+                setStatusOcr("Opção com câmera selecionada. Clique em 'Ligar Câmera' ou 'Escolher Imagem'.");
+            } else if (painel) {
+                painel.style.display = "none";
+            }
+        });
+
+        window.addEventListener("beforeunload", pararCameraOcr);
+
         document.getElementById("formNovoAssistido").addEventListener("submit", function(e) {
             e.preventDefault();
+            pararCameraOcr();
             const dados = {
                 codigoAssistido: document.getElementById("cad-codigo").value.trim(),
                 nome: document.getElementById("cad-nome").value.trim(),

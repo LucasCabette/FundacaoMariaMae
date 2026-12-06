@@ -171,26 +171,20 @@ document.getElementById("loginForm")?.addEventListener("submit", async function(
 function consultarCadastros() { window.location.href = "pessoas.html"; }
 function novoCadastro() { window.location.href = "novo-cadastro.html"; }
 function voltarMenu() { window.location.href = "menu.html"; }
-function inserirManualmente() { window.location.href = "formulario-assistido.html"; }
+function inserirManualmente() {
+    sessionStorage.setItem("modoCadastro", "manual");
+    sessionStorage.removeItem("modoOcrDocumento");
+    window.location.href = "formulario-assistido.html?modo=manual";
+}
 function sair() {
     sessionStorage.removeItem("tokenFmm");
     window.location.href = "index.html";
 }
 
 function escanearDocumento() {
-    const dadosEscaneados = {
-        codigoAssistido: "26" + Math.floor(10000000 + Math.random() * 90000000),
-        nome: "Nome Lido do Documento",
-        dataNascimento: "1995-05-15",
-        cpf: "12345678901",
-        rg: "MG12345678",
-        nomeMae: "Nome da Mãe Lida",
-        nomePai: "Nome do Pai Lido",
-        cidadeNascimento: "Juiz de Fora",
-        sexo: "MASCULINO"
-    };
-    sessionStorage.setItem("dadosAssistidoTemp", JSON.stringify(dadosEscaneados));
-    window.location.href = "confirmar-dados.html";
+    sessionStorage.setItem("modoCadastro", "camera");
+    sessionStorage.setItem("modoOcrDocumento", "true");
+    window.location.href = "formulario-assistido.html?modo=camera";
 }
 
 // =========================
